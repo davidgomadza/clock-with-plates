@@ -1,0 +1,427 @@
+<!doctype html>
+
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Aceto Clock — Interactive Artifact</title>
+  <style>
+    :root{--w:1000px}
+    body{font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial;margin:0;display:flex;gap:20px;height:100vh;align-items:center;justify-content:center;background:#071029;color:#e6f0ff}
+    .app{display:flex;gap:18px;align-items:flex-start}
+    .stage{width:var(--w);height:var(--w);background:linear-gradient(180deg,#0b1730 0%, #071029 60%);border-radius:12px;position:relative;overflow:hidden;box-shadow:0 10px 40px rgba(0,0,0,.6)}
+    /* ground clock */
+    .ground{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:780px;height:780px;border-radius:50%;background:radial-gradient(circle at 40% 30%, rgba(255,255,255,.03), rgba(255,255,255,0) 35%), repeating-conic-gradient(from 0deg,#143058 0 15deg,#0f2a43 15deg 30deg);display:flex;align-items:center;justify-content:center;box-shadow:inset 0 -20px 60px rgba(0,0,0,.6)}
+    .clock-center{width:200px;height:200px;border-radius:50%;background:linear-gradient(180deg,#ffd89b,#ff9aa2);display:flex;align-items:center;justify-content:center;font-weight:700;color:#05203a}
+    .clock-center .time{font-size:22px}/* Aceto planets (12) */
+.aceto{position:absolute;left:50%;top:50%;transform-origin:center center;pointer-events:auto}
+.aceto .planet{width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#bfc7ff,#86a7ff);box-shadow:0 6px 18px rgba(0,0,60,.6);border:2px solid rgba(255,255,255,.06)}
+.aceto .label{position:absolute;top:56px;left:50%;transform:translateX(-50%);font-size:12px}
+
+/* enemy / transender visual */
+.enemy{position:absolute;width:28px;height:28px;border-radius:50%;background:#ff5050;border:2px solid #fff;box-shadow:0 6px 18px rgba(255,80,80,.3);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700}
+.transender{background:#ff8c42}
+.mits{background:#c542ff}
+.ajes{background:#42ffd2}
+
+/* mini Acetos groups (3x84) */
+.group{position:absolute;pointer-events:none}
+.group .mini{width:8px;height:8px;border-radius:50%;background:#7fb0ff;box-shadow:0 2px 6px rgba(0,0,0,.5)}
+
+/* cooking-plate wheel (vertical plane) */
+.wheel{position:absolute;width:640px;height:640px;left:50%;top:50%;transform:translate(-50%,-50%) rotateX(90deg);transform-origin:center center;pointer-events:none}
+.wheel .ring{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:520px;height:520px;border-radius:50%;border:18px solid rgba(200,200,200,.06);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center}
+
+/* UI */
+.controls{width:360px;padding:16px;border-radius:12px;background:linear-gradient(180deg,rgba(255,255,255,.02),rgba(255,255,255,.01));box-shadow:0 8px 30px rgba(0,0,0,.6)}
+.controls h3{margin:0 0 10px 0}
+.row{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+label{font-size:13px;color:#bcd5ff;width:120px}
+input[type=range]{flex:1}
+button{padding:8px 10px;border-radius:8px;border:none;background:#2a67ff;color:white;cursor:pointer}
+.small{font-size:12px;color:#bcd5ff}
+.legend{position:absolute;left:12px;top:12px;background:rgba(0,0,0,.2);padding:8px;border-radius:8px}
+.detectedList{max-height:120px;overflow:auto;background:rgba(255,255,255,0.02);padding:8px;border-radius:8px;font-size:12px}
+
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="stage" id="stage">
+      <div class="legend" id="legend">Planetbin ▶ 3333 km NE (28°)</div>
+      <div class="ground" id="ground">
+        <div class="clock-center">
+          <div>
+            <div class="time" id="clockTime">00:00:00</div>
+            <div style="font-size:12px">Central Clock</div>
+          </div>
+        </div>
+      </div><!-- Aceto container (rotating) -->
+  <div id="acetoContainer"></div>
+
+  <!-- wheel (cooking-plate like) rotates in vertical plane -->
+  <div class="wheel" id="wheel">
+    <div class="ring"></div>
+  </div>
+
+</div>
+
+<div class="controls">
+  <h3>Controls</h3>
+  <div class="row"><label>Clock sync</label><input id="syncToggle" type="checkbox" checked></div>
+  <div class="row"><label>Auto-detect</label><input id="autoDetect" type="checkbox" checked></div>
+  <div class="row"><label>Auto-suppress</label><input id="autoSuppress" type="checkbox" checked></div>
+
+  <div class="row"><label>Rotation angle (°)</label><input id="angleRange" type="range" min="0" max="360" value="33"><div class="small" id="angleVal">33</div></div>
+  <div class="row"><label>Rotation velocity</label><input id="velRange" type="range" min="0" max="12" step="0.1" value="1.2"><div class="small" id="velVal">1.2</div></div>
+  <div class="row"><label>Rotation radius</label><input id="radiusRange" type="range" min="200" max="380" value="320"><div class="small" id="radVal">320</div></div>
+  <div class="row"><label>Transender boost</label><input id="boostRange" type="range" min="0" max="3" step="0.1" value="0.5"><div class="small" id="boostVal">0.5</div></div>
+  <div class="row"><label>Transender count</label><div class="small" id="transCount">0</div></div>
+
+  <div style="display:flex;gap:8px;margin-top:10px">
+    <button id="spawnEnemy">Spawn enemy</button>
+    <button id="spawnTransender">Spawn transender</button>
+    <button id="clearAll">Clear</button>
+  </div>
+
+  <hr style="margin:12px 0;border-color:rgba(255,255,255,.03)">
+
+  <div style="font-size:13px;color:#bcd5ff;margin-bottom:6px">Detected Entities</div>
+  <div class="detectedList" id="detectedList">(auto-detecting elements with class <code>transender</code>, <code>mits</code>, <code>ajes</code>, or attribute <code>data-entity</code>)</div>
+
+  <hr style="margin:12px 0;border-color:rgba(255,255,255,.03)">
+  <div style="font-size:13px;color:#bcd5ff;margin-bottom:6px">Developer API (call from console)</div>
+  <div style="font-size:12px;color:#99b6ff">create.sendtransenderstotheorbit.start()</div>
+  <div style="font-size:12px;color:#99b6ff">create.suppressAllDetected()</div>
+  <div style="font-size:12px;color:#99b6ff">create.theorbit7628435.start()</div>
+</div>
+
+  </div>  <script>
+    /***** Utility & Configuration based on user spec *****/
+    const stage = document.getElementById('stage');
+    const ground = document.getElementById('ground');
+    const clockTime = document.getElementById('clockTime');
+    const wheel = document.getElementById('wheel');
+    const acetoContainer = document.getElementById('acetoContainer');
+    const detectedList = document.getElementById('detectedList');
+
+    // Planetbin coordinates (for visualization only)
+    const planetbin = {x: window.innerWidth + 2000, y: -2000, info: '3333km NE (28°)'};
+
+    // Main config
+    const config = {
+      acetoCount: 12,
+      setsOfAcetoGroups: 3, // 3 sets
+      acetosPerSet: 84,
+      liftHeight: 4, // meters (visual units)
+      radius: 320,
+      rotationAngleDeg: 33,
+      rotationVelocity: 1.2,
+      transenderBoostPer: 0.5
+    };
+
+    // runtime state
+    let state = {
+      acetoRotation: 0, // degrees — clockwise
+      wheelRotation: 0,
+      transenderCount: 0,
+      effectiveDegPerSec: 6,
+      wheelDegPerSec: 3
+    };
+
+    // Detection structures
+    const detected = new Map(); // id -> {el,type,time}
+
+    // Create 12 Acetos around clock (every 2 hours -> 12 positions) inside container
+    function createAcetos() {
+      acetoContainer.innerHTML = '';
+      for (let i=0;i<config.acetoCount;i++){
+        const el = document.createElement('div');
+        el.className='aceto';
+        el.dataset.index = i;
+        el.dataset.baseAngle = (i/12)*360; // degrees
+        el.style.width='120px';
+        el.style.height='120px';
+        el.style.left = '50%';
+        el.style.top = '50%';
+        el.innerHTML = `<div class="planet" title="Aceto ${i}"><div style="font-size:11px">Aceto</div></div><div class="label">${(i*2)%24}:00</div>`;
+        acetoContainer.appendChild(el);
+      }
+      positionAcetos();
+    }
+
+    function positionAcetos(){
+      const acetos = Array.from(document.querySelectorAll('.aceto'));
+      acetos.forEach((el)=>{
+        const base = Number(el.dataset.baseAngle);
+        const angle = (base + state.acetoRotation) * Math.PI/180 - Math.PI/2;
+        el.style.transform = `translate(-50%,-50%) translate(${Math.cos(angle)*config.radius}px, ${Math.sin(angle)*config.radius}px)`;
+      });
+    }
+
+    // spawn enemy/transender for testing
+    let entityIdCounter = 0;
+
+    function spawnEnemy(x,y){
+      const el = document.createElement('div');
+      el.className='enemy';
+      el.style.left = (x-14)+'px';
+      el.style.top = (y-14)+'px';
+      el.dataset.id = 'E'+(++entityIdCounter);
+      el.innerText = 'E';
+      stage.appendChild(el);
+      // enemies are not auto-detected by default
+    }
+
+    function spawnTransender(x,y){
+      const el = document.createElement('div');
+      el.className='enemy transender';
+      el.style.left = (x-14)+'px';
+      el.style.top = (y-14)+'px';
+      el.dataset.id = 'T'+(++entityIdCounter);
+      el.dataset.entity = 'transender';
+      el.innerText = 'T';
+      stage.appendChild(el);
+      // detection will pick this up (MutationObserver)
+    }
+
+    // Detection & suppression behavior
+    function isDetectable(el){
+      if(!el || el.nodeType !== 1) return false;
+      const cls = (el.className||'').split(' ').filter(Boolean);
+      const attrs = el.getAttribute('data-entity');
+      if(cls.includes('transender')||cls.includes('mits')||cls.includes('ajes')) return true;
+      if(attrs && ['transender','mits','ajes'].includes(attrs)) return true;
+      return false;
+    }
+
+    function registerDetected(el){
+      const id = el.dataset.id || ('auto'+(++entityIdCounter));
+      const type = el.dataset.entity || (el.className.match(/transender|mits|ajes/)||[])[0] || 'unknown';
+      if(detected.has(id)) return; // already tracked
+      detected.set(id,{el,type,time:Date.now()});
+      refreshDetectedList();
+      // auto-suppress if enabled
+      if(document.getElementById('autoSuppress').checked){
+        suppressEntity(id);
+      }
+    }
+
+    function refreshDetectedList(){
+      let html = '';
+      detected.forEach((v,k)=>{
+        html += `<div><strong>${k}</strong> — ${v.type} — ${new Date(v.time).toLocaleTimeString()} <button data-id="${k}" class="btnRemove">suppress</button></div>`;
+      });
+      detectedList.innerHTML = html || '<em>no detected entities</em>';
+      // attach handlers
+      Array.from(detectedList.querySelectorAll('.btnRemove')).forEach(b=>{
+        b.onclick = ()=>{ suppressEntity(b.dataset.id); };
+      });
+    }
+
+    function suppressEntity(id){
+      const record = detected.get(id);
+      if(!record) return;
+      const el = record.el;
+      // visually form triangle & dispose
+      const rect = el.getBoundingClientRect();
+      const stageRect = stage.getBoundingClientRect();
+      const sx = rect.left - stageRect.left + rect.width/2;
+      const sy = rect.top - stageRect.top + rect.height/2;
+      triggerAcetoTriangle({x:sx,y:sy,id:id});
+      // remove element
+      try{ el.remove(); }catch(e){}
+      detected.delete(id);
+      refreshDetectedList();
+      // increment transender count and update speed if it's a transender
+      if(record.type === 'transender'){
+        state.transenderCount += 1; document.getElementById('transCount').innerText = state.transenderCount; updateDynamicSpeed();
+      }
+    }
+
+    // MutationObserver to detect new elements
+    const observer = new MutationObserver((mutations)=>{
+      if(!document.getElementById('autoDetect').checked) return;
+      mutations.forEach(m=>{
+        m.addedNodes.forEach(n=>{
+          if(isDetectable(n)) registerDetected(n);
+          // also check children
+          if(n.querySelectorAll) Array.from(n.querySelectorAll('*')).forEach(ch=>{ if(isDetectable(ch)) registerDetected(ch); });
+        });
+        // attribute changes
+        if(m.type === 'attributes' && isDetectable(m.target)) registerDetected(m.target);
+      });
+    });
+    observer.observe(stage,{childList:true,subtree:true,attributes:true,attributeFilter:['class','data-entity']});
+
+    // trigger Aceto groups: create 3 groups of 84 mini Acetos that form triangle
+    function triggerAcetoTriangle(enemy){
+      const groups = [];
+      for (let g=0;g<3;g++){
+        const group = document.createElement('div');
+        group.className='group';
+        group.style.left='0px';group.style.top='0px';
+        stage.appendChild(group);
+        groups.push(group);
+        for (let i=0;i<config.acetosPerSet;i++){
+          const m = document.createElement('div');
+          m.className='mini';
+          const spread = 40 + g*20;
+          const ang = Math.random()*Math.PI*2;
+          const r = Math.random()*spread;
+          m.style.position='absolute';
+          m.style.left=(enemy.x + Math.cos(ang)*r - 4)+'px';
+          m.style.top=(enemy.y + Math.sin(ang)*r - 4)+'px';
+          group.appendChild(m);
+        }
+      }
+
+      const baseRadius = 120;
+      const triangleVerts = [0,120,240].map(a=>({x: enemy.x + Math.cos((a+config.rotationAngleDeg)*Math.PI/180)*baseRadius, y: enemy.y + Math.sin((a+config.rotationAngleDeg)*Math.PI/180)*baseRadius}));
+
+      groups.forEach((group,gi)=>{
+        const minis = Array.from(group.children);
+        const cx = triangleVerts[gi].x; const cy = triangleVerts[gi].y;
+        minis.forEach((m,idx)=>{
+          const angle = (idx / minis.length) * Math.PI*2;
+          const rr = 20 + (idx % 7) * 2;
+          const tx = cx + Math.cos(angle)*rr - 4;
+          const ty = cy + Math.sin(angle)*rr - 4 - (config.liftHeight*6);
+          m.animate([
+            {left: m.style.left, top: m.style.top},
+            {left: tx + 'px', top: ty + 'px'}
+          ],{duration:1200 + Math.random()*400, fill:'forwards', easing:'cubic-bezier(.2,.9,.2,1)'});
+        });
+      });
+
+      setTimeout(()=>{
+        groups.forEach((group)=>{
+          const minis = Array.from(group.children);
+          minis.forEach((m,idx)=>{
+            const sx = parseFloat(m.style.left) + 4;
+            const sy = parseFloat(m.style.top) + 4;
+            const dx = planetbin.x - sx;
+            const dy = planetbin.y - sy;
+            const dur = 1600 + Math.random()*800;
+            const anim = m.animate([
+              {transform: 'translate(0,0) rotate(0deg) scale(1)', opacity:1},
+              {transform: 'translate(' + (dx)+'px,'+ (dy)+'px) rotate(333deg) scale(.2)', opacity:0}
+            ],{duration:dur, fill:'forwards', easing:'linear'});
+            anim.onfinish = ()=>{ try{ m.remove(); }catch(e){} }
+          });
+        });
+        setTimeout(()=>{ groups.forEach(g=>g.remove()); }, 2200);
+      },1600);
+    }
+
+    // Create acetos and initial positions
+    createAcetos();
+    updateDynamicSpeed();
+
+    // Update clock time (shows seconds) and drive rotation if sync enabled
+    function updateClock(){
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2,'0');
+      const mm = String(now.getMinutes()).padStart(2,'0');
+      const ss = String(now.getSeconds()).padStart(2,'0');
+      clockTime.innerText = hh+':'+mm+':'+ss;
+    }
+    updateClock(); setInterval(updateClock,1000);
+
+    // Animation loop to update rotation using per-second rhythm
+    let lastTick = performance.now();
+    function tick(now){
+      const dt = (now - lastTick)/1000; // seconds
+      lastTick = now;
+      const sync = document.getElementById('syncToggle').checked;
+
+      if(sync){
+        state.acetoRotation += (state.effectiveDegPerSec || 6) * dt; // clockwise
+        state.wheelRotation += (state.wheelDegPerSec || 3) * dt;
+      } else {
+        state.acetoRotation += (6 * config.rotationVelocity) * dt;
+        state.wheelRotation += (6 * (config.rotationVelocity*0.6)) * dt;
+      }
+
+      state.acetoRotation %= 360;
+      state.wheelRotation %= 360;
+      positionAcetos();
+      wheel.style.transform = `translate(-50%,-50%) rotateX(90deg) rotateZ(${state.wheelRotation}deg)`;
+
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame((t)=>{ lastTick = t; requestAnimationFrame(tick); });
+
+    // UI bindings
+    document.getElementById('spawnEnemy').addEventListener('click', ()=>{
+      const rect = stage.getBoundingClientRect();
+      const x = rect.left + rect.width/2 + (Math.random()*400-200);
+      const y = rect.top + rect.height/2 + (Math.random()*400-200);
+      const sx = x - rect.left; const sy = y - rect.top;
+      spawnEnemy(sx,sy);
+    });
+    document.getElementById('spawnTransender').addEventListener('click', ()=>{
+      const rect = stage.getBoundingClientRect();
+      const x = rect.left + rect.width/2 + (Math.random()*400-200);
+      const y = rect.top + rect.height/2 + (Math.random()*400-200);
+      const sx = x - rect.left; const sy = y - rect.top;
+      spawnTransender(sx,sy);
+    });
+    document.getElementById('clearAll').addEventListener('click', ()=>{
+      document.querySelectorAll('.enemy').forEach(e=>e.remove());
+      document.querySelectorAll('.group').forEach(g=>g.remove());
+      state.transenderCount = 0; document.getElementById('transCount').innerText = 0; updateDynamicSpeed();
+      detected.clear(); refreshDetectedList();
+    });
+
+    // ranges
+    const angleRange = document.getElementById('angleRange'); const angleVal = document.getElementById('angleVal');
+    angleRange.addEventListener('input', ()=>{ config.rotationAngleDeg = Number(angleRange.value); angleVal.innerText = angleRange.value; });
+    const velRange = document.getElementById('velRange'); const velVal = document.getElementById('velVal');
+    velRange.addEventListener('input', ()=>{ config.rotationVelocity = Number(velRange.value); velVal.innerText = velRange.value; updateDynamicSpeed(); });
+    const radiusRange = document.getElementById('radiusRange'); const radVal = document.getElementById('radVal');
+    radiusRange.addEventListener('input', ()=>{ config.radius = Number(radiusRange.value); radVal.innerText = radiusRange.value; positionAcetos(); });
+    const boostRange = document.getElementById('boostRange'); const boostVal = document.getElementById('boostVal');
+    boostRange.addEventListener('input', ()=>{ config.transenderBoostPer = Number(boostRange.value); boostVal.innerText = boostRange.value; updateDynamicSpeed(); });
+
+    // click-to-spawn enemy/transender on stage
+    stage.addEventListener('click', (ev)=>{
+      if(ev.target.closest('.controls')) return; // don't spawn when clicking controls
+      const rect = stage.getBoundingClientRect();
+      const sx = ev.clientX - rect.left; const sy = ev.clientY - rect.top;
+      // quick spawn transender if holding shift
+      if(ev.shiftKey) spawnTransender(sx,sy); else spawnEnemy(sx,sy);
+    });
+
+    /***** Expose developer-friendly functions emulating user's pseudo-code *****/
+    window.create = {
+      sendtransenderstotheorbit: {
+        start: function(){ console.log('create.sendtransenderstotheorbit.start() called — sending all enemies to orbit (visual).');
+          document.querySelectorAll('.enemy').forEach((el)=>{
+            const sx = el.offsetLeft; const sy = el.offsetTop;
+            const dx = stage.clientWidth/2; const dy = -1200;
+            el.animate([{left:sx+'px', top:sy+'px'},{left:dx+'px', top:dy+'px'}],{duration:2000, fill:'forwards', easing:'ease-in'});
+            setTimeout(()=>el.remove(),2300);
+          });
+        }
+      },
+      suppressAllDetected: function(){
+        console.log('create.suppressAllDetected() called — suppressing all detected entities');
+        Array.from(detected.keys()).forEach(id=>{ suppressEntity(id); });
+      },
+      'minus28×': function(){ return 'applied; see create.starttheorbit functions'; },
+      starttheorbit: function(){ console.log('create.starttheorbit( ) called — starting orbit sequence (visual).'); }
+    };
+    create.theorbit7628435 = { start: ()=>{ console.log('create.theorbit7628435.start() called — orbit sequence (visual placeholder)'); } };
+
+    console.log('Aceto Clock interactive artifact loaded. Auto-detect & auto-suppress available. Clock-synced clockwise motion enabled.');
+
+    /***** Helper: dynamic speed update *****/
+    function updateDynamicSpeed(){
+      const basePerSec = 6; // seconds hand degrees per second
+      const boost = state.transenderCount * config.transenderBoostPer;
+      state.effectiveDegPerSec = basePerSec * config.rotationVelocity + boost;
+      state.wheelDegPerSec = basePerSec * (config.rotationVelocity*0.6) + boost*0.8;
+    }
+  </script></body>
+</html>
